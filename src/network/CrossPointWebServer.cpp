@@ -535,8 +535,8 @@ constexpr WebSettingDef WEB_SETTINGS[] = {
              StrId::STR_KOREADER_SYNC),
 
     WEB_TOGGLE(StrId::STR_STABLE_PAGE_NUMBERS, stablePageNumbers, "stablePageNumbers", StrId::STR_CUSTOMISE_STATUS_BAR),
-    WEB_ENUM(StrId::STR_CHAPTER_PROGRESS, statusBarChapterProgress, OPT_CHAPTER_PROGRESS, "statusBarChapterProgress",
-             StrId::STR_CUSTOMISE_STATUS_BAR),
+    WEB_ENUM(StrId::STR_STATUS_BAR_CHAPTER_PROGRESS, statusBarChapterProgress, OPT_CHAPTER_PROGRESS,
+             "statusBarChapterProgress", StrId::STR_CUSTOMISE_STATUS_BAR),
     WEB_TOGGLE(StrId::STR_BOOK_PROGRESS_PERCENTAGE, statusBarBookProgressPercentage, "statusBarBookProgressPercentage",
                StrId::STR_CUSTOMISE_STATUS_BAR),
     WEB_ENUM(StrId::STR_PROGRESS_BAR, statusBarProgressBar, OPT_BOOK_CHAPTER_HIDE, "statusBarProgressBar",
