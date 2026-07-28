@@ -725,11 +725,7 @@ uint32_t TxtReaderActivity::estimateRemainingWords(const int fromPage) const {
 
 void TxtReaderActivity::resumeAfterSubactivity() {
   READING_STATS.resumeSession();
-  if (currentPage < 0) {
-    pageDwell.clear();
-  } else {
-    pageDwell.restart(currentPage, 0, millis());
-  }
+  pageDwell.noteEntered(currentPage, 0, millis(), true);
 }
 
 void TxtReaderActivity::openReaderSubactivity(std::unique_ptr<Activity>&& activity,
@@ -1031,7 +1027,7 @@ void TxtReaderActivity::renderPage() {
   // BW rendering
   renderLines();
   if (currentPage >= 0) {
-    pageDwell.noteEnteredIfChanged(currentPage, 0, millis());
+    pageDwell.noteEntered(currentPage, 0, millis());
   }
   renderStatusBar();
 
