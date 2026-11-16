@@ -494,9 +494,9 @@ std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* registry) {
         SettingInfo::Toggle(StrId::STR_STABLE_PAGE_NUMBERS, &CrossPointSettings::stablePageNumbers, "stablePageNumbers",
                             StrId::STR_CUSTOMISE_STATUS_BAR),
         // Enum length only — UI labels always come from formatChapterProgressLabel
-        // (Pages+Time is composed; these StrIds are never shown raw).
+        // (Pages + ETA is composed; these StrIds are never shown raw).
         SettingInfo::Enum(StrId::STR_STATUS_BAR_CHAPTER_PROGRESS, &CrossPointSettings::statusBarChapterProgress,
-                          {StrId::STR_PAGES, StrId::STR_PAGES, StrId::STR_TIME, StrId::STR_HIDE},
+                          {StrId::STR_PAGES, StrId::STR_PAGES, StrId::STR_ETA, StrId::STR_HIDE},
                           "statusBarChapterProgress", StrId::STR_CUSTOMISE_STATUS_BAR),
         SettingInfo::Toggle(StrId::STR_BOOK_PROGRESS_PERCENTAGE, &CrossPointSettings::statusBarBookProgressPercentage,
                             "statusBarBookProgressPercentage", StrId::STR_CUSTOMISE_STATUS_BAR),
