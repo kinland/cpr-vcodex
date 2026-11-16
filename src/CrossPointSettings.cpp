@@ -358,8 +358,10 @@ unsigned long CrossPointSettings::getSleepTimeoutMs() const {
 
 CrossPointSettings::StatusBarSpec CrossPointSettings::statusBarSpec() const {
   StatusBarSpec spec;
-  spec.showChapterPageCount = statusBarChapterProgress == CHAPTER_PROGRESS_PAGES ||
-                              statusBarChapterProgress == CHAPTER_PROGRESS_PAGES_TIME || stablePageNumbers != 0;
+  // Stable Page Numbers only changes which page figures are shown when Chapter
+  // Progress already requests pages; it must not override Hide or ETA-only.
+  spec.showChapterPageCount =
+      statusBarChapterProgress == CHAPTER_PROGRESS_PAGES || statusBarChapterProgress == CHAPTER_PROGRESS_PAGES_TIME;
   spec.showChapterTimeRemaining =
       statusBarChapterProgress == CHAPTER_PROGRESS_PAGES_TIME || statusBarChapterProgress == CHAPTER_PROGRESS_TIME;
   spec.showBookProgressPercent = statusBarBookProgressPercentage != 0;

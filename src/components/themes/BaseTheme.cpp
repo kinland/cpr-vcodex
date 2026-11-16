@@ -1071,10 +1071,13 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
 
   const bool wantChapterTime = SETTINGS.statusBarWantsChapterTime();
   const bool haveChapterTime = wantChapterTime && chapterTimeEstimate != nullptr && chapterTimeEstimate[0] != '\0';
-  // TIME-only with no rate yet would otherwise leave an empty right cluster; show pages until ETA is ready.
-  const bool showChapterPages =
-      sb.showChapterPageCount ||
-      (SETTINGS.statusBarChapterProgress == CrossPointSettings::CHAPTER_PROGRESS_TIME && !haveChapterTime);
+  // TIME-only: pages are only a placeholder until ETA is ready. Do not keep showing
+  // pages once we have a time estimate — even if Stable Page Numbers forced
+  // showChapterPageCount on (that flag means "prefer reference pages when pages
+  // are shown", not "always show pages in Time mode").
+  const bool showChapterPages = SETTINGS.statusBarChapterProgress == CrossPointSettings::CHAPTER_PROGRESS_TIME
+                                    ? !haveChapterTime
+                                    : sb.showChapterPageCount;
   const bool showBookPercent = sb.showBookProgressPercent;
   const bool showChapterTime = haveChapterTime;
 
