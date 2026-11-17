@@ -1631,50 +1631,77 @@ bool SleepActivity::resolveLastBookCoverPath(std::string& coverBmpPath) const {
 
   const bool cropped = SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP;
 
+  // Prefer an already-materialized cover BMP before loading the book. Cache
+  // paths are deterministic from the book path, and load/generate is the
+  // failure-prone step under post-reader heap pressure.
   if (FsHelpers::hasXtcExtension(APP_STATE.openEpubPath)) {
     Xtc lastXtc(APP_STATE.openEpubPath, "/.crosspoint");
+    coverBmpPath = lastXtc.getCoverBmpPath();
+    if (Storage.exists(coverBmpPath.c_str())) {
+      return true;
+    }
+
     if (!lastXtc.load()) {
       LOG_ERR("SLP", "Failed to load last XTC");
+      coverBmpPath.clear();
       return false;
     }
 
     if (!lastXtc.generateCoverBmp()) {
       LOG_ERR("SLP", "Failed to generate XTC cover bmp");
+      coverBmpPath.clear();
       return false;
     }
 
-    coverBmpPath = lastXtc.getCoverBmpPath();
-  } else if (FsHelpers::hasTxtExtension(APP_STATE.openEpubPath)) {
+    return Storage.exists(coverBmpPath.c_str());
+  }
+
+  if (FsHelpers::hasTxtExtension(APP_STATE.openEpubPath) || FsHelpers::hasMarkdownExtension(APP_STATE.openEpubPath)) {
     Txt lastTxt(APP_STATE.openEpubPath, "/.crosspoint");
+    coverBmpPath = lastTxt.getCoverBmpPath();
+    if (Storage.exists(coverBmpPath.c_str())) {
+      return true;
+    }
+
     if (!lastTxt.load()) {
       LOG_ERR("SLP", "Failed to load last TXT");
+      coverBmpPath.clear();
       return false;
     }
 
     if (!lastTxt.generateCoverBmp()) {
       LOG_ERR("SLP", "No cover image found for TXT file");
+      coverBmpPath.clear();
       return false;
     }
 
-    coverBmpPath = lastTxt.getCoverBmpPath();
-  } else if (FsHelpers::hasEpubExtension(APP_STATE.openEpubPath)) {
+    return Storage.exists(coverBmpPath.c_str());
+  }
+
+  if (FsHelpers::hasEpubExtension(APP_STATE.openEpubPath)) {
     Epub lastEpub(APP_STATE.openEpubPath, "/.crosspoint");
+    coverBmpPath = lastEpub.getCoverBmpPath(cropped);
+    if (Storage.exists(coverBmpPath.c_str())) {
+      return true;
+    }
+
     if (!lastEpub.load(true, true)) {
       LOG_ERR("SLP", "Failed to load last epub");
+      coverBmpPath.clear();
       return false;
     }
 
     if (!lastEpub.generateCoverBmp(cropped)) {
       LOG_ERR("SLP", "Failed to generate cover bmp");
+      coverBmpPath.clear();
       return false;
     }
 
-    coverBmpPath = lastEpub.getCoverBmpPath(cropped);
-  } else {
-    return false;
+    return Storage.exists(coverBmpPath.c_str());
   }
 
-  return !coverBmpPath.empty();
+  coverBmpPath.clear();
+  return false;
 }
 
 void SleepActivity::renderCoverSleepScreen() const {
@@ -1687,6 +1714,10 @@ void SleepActivity::renderCoverSleepScreen() const {
       renderNoCoverSleepScreen = &SleepActivity::renderDefaultSleepScreen;
       break;
   }
+
+  // Match custom sleep: free reader-owned globals before cover load/generate so
+  // JPG/PNG conversion and BMP decode have a contiguous heap block.
+  releasePngSleepMemory(renderer, true);
 
   std::string coverBmpPath;
   if (!resolveLastBookCoverPath(coverBmpPath)) {
@@ -1759,6 +1790,10 @@ void SleepActivity::renderReadingDashboardSleepScreen() const {
 }
 
 void SleepActivity::renderCoverStatsSleepScreen(bool footerOnly) const {
+  // Keep reading stats resident for the overlay panel; still drop SD fonts so
+  // cover generate/decode has more contiguous heap after leaving the reader.
+  releasePngSleepMemory(renderer, false);
+
   std::string coverBmpPath;
   if (!resolveLastBookCoverPath(coverBmpPath)) {
     renderReadingDashboardSleepScreen();
