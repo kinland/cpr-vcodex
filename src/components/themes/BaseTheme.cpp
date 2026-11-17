@@ -1051,7 +1051,8 @@ void BaseTheme::fillPopupProgress(const GfxRenderer& renderer, const Rect& layou
 void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, const int currentPage,
                               const int pageCount, std::string title, const int paddingBottom, const int textYOffset,
                               const bool fillMargin, const bool isPageBookmarked, const bool pageCountEstimated,
-                              const uint32_t referencePage, const uint32_t referencePageCount) const {
+                              const uint32_t referencePage, const uint32_t referencePageCount,
+                              const char* chapterTimeEstimate) const {
   auto metrics = UITheme::getInstance().getMetrics();
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
@@ -1068,22 +1069,47 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   int leftClusterWidth = 0;
   int rightClusterWidth = 0;
 
-  if (sb.showBookProgressPercent || sb.showChapterPageCount) {
+  const bool wantChapterTime = SETTINGS.statusBarWantsChapterTime();
+  const bool haveChapterTime = wantChapterTime && chapterTimeEstimate != nullptr && chapterTimeEstimate[0] != '\0';
+  // TIME-only: pages are only a placeholder until ETA is ready. Do not keep showing
+  // pages once we have a time estimate — even if Stable Page Numbers forced
+  // showChapterPageCount on (that flag means "prefer reference pages when pages
+  // are shown", not "always show pages in Time mode").
+  const bool showChapterPages = SETTINGS.statusBarChapterProgress == CrossPointSettings::CHAPTER_PROGRESS_TIME
+                                    ? !haveChapterTime
+                                    : sb.showChapterPageCount;
+  const bool showBookPercent = sb.showBookProgressPercent;
+  const bool showChapterTime = haveChapterTime;
+
+  if (showBookPercent || showChapterPages || showChapterTime) {
     // Right aligned text for progress counter
-    char progressStr[32];
+    char progressStr[48];
 
     // Draw the estimate marker separately so it can use the next UI font size.
     const bool stable = SETTINGS.stablePageNumbers && referencePageCount > 0;
     const int displayPage = stable ? static_cast<int>(referencePage) : currentPage;
     const int displayCount = stable ? static_cast<int>(referencePageCount) : pageCount;
-    const bool showEstimate = pageCountEstimated && sb.showChapterPageCount && !stable;
+    const bool showEstimate = pageCountEstimated && showChapterPages && !stable;
 
-    if (sb.showBookProgressPercent && sb.showChapterPageCount) {
-      snprintf(progressStr, sizeof(progressStr), "%d/%d  %.0f%%", displayPage, displayCount, bookProgress);
-    } else if (sb.showBookProgressPercent) {
-      snprintf(progressStr, sizeof(progressStr), "%.0f%%", bookProgress);
-    } else {
-      snprintf(progressStr, sizeof(progressStr), "%d/%d", displayPage, displayCount);
+    size_t offset = 0;
+    auto appendProgress = [&](const int written) {
+      if (written > 0) {
+        offset += static_cast<size_t>(written);
+      }
+    };
+    if (showChapterPages) {
+      appendProgress(snprintf(progressStr + offset, sizeof(progressStr) - offset, "%d/%d", displayPage, displayCount));
+    }
+    if (showChapterTime && offset < sizeof(progressStr)) {
+      appendProgress(snprintf(progressStr + offset, sizeof(progressStr) - offset, "%s%s", showChapterPages ? " (" : "",
+                              chapterTimeEstimate));
+      if (showChapterPages && offset < sizeof(progressStr)) {
+        appendProgress(snprintf(progressStr + offset, sizeof(progressStr) - offset, ")"));
+      }
+    }
+    if (showBookPercent && offset < sizeof(progressStr)) {
+      appendProgress(snprintf(progressStr + offset, sizeof(progressStr) - offset, "%s%.0f%%",
+                              (showChapterPages || showChapterTime) ? " " : "", bookProgress));
     }
 
     int progressTextWidth = renderer.getTextWidth(SMALL_FONT_ID, progressStr);
@@ -1171,34 +1197,38 @@ void BaseTheme::drawStatusBar(GfxRenderer& renderer, const float bookProgress, c
   if (!title.empty()) {
     textY -= textYOffset;
     // Centered chapter title text
-    // Page width minus existing content with 30px padding on each side
     const int rendererableScreenWidth =
         renderer.getScreenWidth() - (metrics.statusBarHorizontalMargin * 2) - orientedMarginLeft - orientedMarginRight;
 
-    const int titleMarginLeft = leftClusterWidth + 30;
-    const int titleMarginRight = rightClusterWidth + 30;
+    // Wider progress clusters (pages+time+%) need less decorative title padding so the
+    // title can still truncate cleanly instead of colliding with the right cluster.
+    const int titleSidePad = showChapterTime ? 12 : 30;
+    const int titleMarginLeft = leftClusterWidth + titleSidePad;
+    const int titleMarginRight = rightClusterWidth + titleSidePad;
 
     // Attempt to center title on the screen, but if title is too wide then later we will center it within the
     // available space.
     int titleMarginLeftAdjusted = std::max(titleMarginLeft, titleMarginRight);
     int availableTitleSpace = rendererableScreenWidth - 2 * titleMarginLeftAdjusted;
 
-    int titleWidth;
-    titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
+    int titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
     if (titleWidth > availableTitleSpace) {
       // Not enough space to center on the screen, center it within the remaining space instead
       availableTitleSpace = rendererableScreenWidth - titleMarginLeft - titleMarginRight;
       titleMarginLeftAdjusted = titleMarginLeft;
     }
-    if (titleWidth > availableTitleSpace) {
-      title = renderer.truncatedText(SMALL_FONT_ID, title.c_str(), availableTitleSpace);
-      titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
-    }
+    constexpr int MIN_TITLE_SPACE = 40;
+    if (availableTitleSpace >= MIN_TITLE_SPACE) {
+      if (titleWidth > availableTitleSpace) {
+        title = renderer.truncatedText(SMALL_FONT_ID, title.c_str(), availableTitleSpace);
+        titleWidth = renderer.getTextWidth(SMALL_FONT_ID, title.c_str());
+      }
 
-    renderer.drawText(SMALL_FONT_ID,
-                      titleMarginLeftAdjusted + metrics.statusBarHorizontalMargin + orientedMarginLeft +
-                          (availableTitleSpace - titleWidth) / 2,
-                      textY, title.c_str());
+      renderer.drawText(SMALL_FONT_ID,
+                        titleMarginLeftAdjusted + metrics.statusBarHorizontalMargin + orientedMarginLeft +
+                            (availableTitleSpace - titleWidth) / 2,
+                        textY, title.c_str());
+    }
   }
 }
 
